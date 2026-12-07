@@ -13,7 +13,8 @@ import {
 } from './lib/auth.mjs';
 import { HttpError, securityHeaders, sendError, sendJSON, readJSON } from './lib/http.mjs';
 import { createAccount, listAccounts, seedDefaultChart, updateAccount } from './lib/accounts.mjs';
-import { deleteJournalEntry, getJournalEntry, listJournalEntries, postJournalEntry, trialBalanceReport } from './lib/journal.mjs';
+import { ENTRY_DELETE_ROLES, deleteJournalEntry, getJournalEntry, listJournalEntries, postJournalEntry, trialBalanceReport } from './lib/journal.mjs';
+import { trialBalanceCsv, trialBalanceFilename } from './lib/reports.mjs';
 import { LedgerError } from './lib/ledger.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -215,14 +216,29 @@ route('GET', /^\/api\/journal\/(?<id>[0-9a-f-]{36})$/, async ({ res, session, pa
   sendJSON(res, 200, { entry: await getJournalEntry(pool, session.orgId, params.id) });
 });
 
+// Deleting a posted entry is destructive, so it is owner-only. The audit row is
+// written in the same transaction as the delete; it keeps the numbers that were
+// removed even though the entry itself is gone.
 route('DELETE', /^\/api\/journal\/(?<id>[0-9a-f-]{36})$/, async ({ res, session, params }) => {
-  requireRole(session, WRITE_ROLES);
-  await deleteJournalEntry(pool, session.orgId, params.id);
-  sendJSON(res, 204, {});
-}, { roles: WRITE_ROLES });
+  const result = await deleteJournalEntry(pool, { orgId: session.orgId, entryId: params.id, actorId: session.userId });
+  sendJSON(res, 200, { deleted: true, entryId: result.id, entryNo: result.entryNo, auditId: result.auditId });
+}, { roles: ENTRY_DELETE_ROLES });
 
 route('GET', /^\/api\/reports\/trial-balance$/, async ({ res, session, url }) => {
   sendJSON(res, 200, await trialBalanceReport(pool, session.orgId, { asOf: url.searchParams.get('asOf') }));
+});
+
+// Any signed-in role may read reports, so viewers can download them too.
+route('GET', /^\/api\/reports\/trial-balance\.csv$/, async ({ res, session, url }) => {
+  const report = await trialBalanceReport(pool, session.orgId, { asOf: url.searchParams.get('asOf') });
+  const body = trialBalanceCsv(report, { currency: report.currency });
+  res.writeHead(200, {
+    'Content-Type': 'text/csv; charset=utf-8',
+    'Content-Disposition': `attachment; filename="${trialBalanceFilename(report.asOf)}"`,
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  res.end(body);
 });
 
 route('GET', /^\/api\/summary$/, async ({ res, session }) => {
@@ -281,7 +297,9 @@ const server = http.createServer((req, res) => {
       return;
     }
     if (error instanceof LedgerError) {
-      const status = error.code === 'DUPLICATE_ACCOUNT_CODE' || error.code === 'DUPLICATE_CLIENT_REF' ? 409 : 400;
+      let status = 400;
+      if (error.code === 'DUPLICATE_ACCOUNT_CODE' || error.code === 'DUPLICATE_CLIENT_REF') status = 409;
+      else if (error.code.endsWith('_NOT_FOUND')) status = 404;
       sendError(res, { status, code: error.code, message: error.message, details: error.details });
       return;
     }

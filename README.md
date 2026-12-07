@@ -5,15 +5,21 @@ runtime dependency (`pg`), no build step for the web UI.
 
 Licence: **AGPL-3.0-only**. Your books live on your server, not ours.
 
-## What works today (0.1.0)
+## What works today (0.2.0)
 
 - Double-entry ledger with a chart of accounts, journal entries and trial balance.
 - Every entry must balance. Unbalanced entries are rejected in the API *and* by a
   deferred PostgreSQL trigger, so no code path can commit one.
+- Accounts can be deactivated: they disappear from the posting picker, new lines
+  that reference them are refused, and their history stays in every report.
+- Journal entries can be deleted by the owner only, and the deletion is written to
+  `audit_log` with the removed entry number, memo and totals.
+- Trial balance downloads as CSV (RFC 4180, totals row) for the accountant's
+  spreadsheet.
 - Multi-tenant foundations: organisations, users, owner / accountant / viewer roles,
   cookie sessions with scrypt-hashed passwords.
 - JSON API plus a functional web UI: sign in, add accounts, post entries, read the
-  journal and trial balance.
+  journal and trial balance, download the CSV.
 - Docker Compose stack with PostgreSQL and Caddy, migrations, demo seed data.
 
 Invoicing, bills, bank reconciliation and the remaining reports are the next
@@ -75,6 +81,9 @@ curl -s -b cookies.txt -X POST http://localhost:3000/api/journal \
   -d '{"date":"2026-01-16","lines":[
         {"accountId":"<1100>","side":"debit","amount":"100.00"},
         {"accountId":"<4000>","side":"credit","amount":"99.00"}]}'
+
+# the trial balance as a CSV download (any role, including viewer)
+curl -s -b cookies.txt 'http://localhost:3000/api/reports/trial-balance.csv' -o trial-balance.csv
 ```
 
 Full endpoint list: [docs/API.md](docs/API.md). Install notes and backups:
@@ -86,6 +95,8 @@ Full endpoint list: [docs/API.md](docs/API.md). Install notes and backups:
    `sum(debits) === sum(credits)`. A mismatch throws `UNBALANCED_ENTRY` before any SQL.
 2. `journal_lines_balanced` is a `DEFERRABLE INITIALLY DEFERRED` constraint trigger.
    It re-sums both sides at COMMIT. Direct SQL that bypasses the API still fails.
+   Deleting a whole entry is the one case it skips, because the entry no longer
+   exists at COMMIT; deleting or editing a single line of a live entry is refused.
 
 Money is stored as integer minor units in `bigint`; the code never uses floating
 point, and amounts that would need rounding are rejected instead of adjusted.
@@ -111,7 +122,7 @@ docs/             plan, install, API
 | Milestone | Scope | State |
 |---|---|---|
 | M0 | scaffold, CI, Docker | done |
-| M1 | ledger core, trial balance | in progress |
+| M1 | ledger core, trial balance, CSV export | done |
 | M2 | contacts, invoices, bills, payments, credit notes | planned |
 | M3 | bank CSV import, reconciliation, P&L, balance sheet, cash flow, tax | planned |
 | M4 | multi-tenant UI, invitations, roles, audit viewer | planned |

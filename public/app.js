@@ -74,12 +74,27 @@ async function loadSummary() {
 
 async function loadJournal() {
   const data = await api('/api/journal?limit=25');
+  const canDelete = state.me?.user?.role === 'owner';
   $('journal-body').innerHTML = data.entries
     .map((entry) => {
       const debits = entry.lines.filter((l) => l.side === 'debit').reduce((sum, l) => sum + l.amountMinor, 0);
-      return `<tr><td>${entry.entryNo}</td><td>${esc(entry.date)}</td><td>${esc(entry.memo || entry.reference || '')}</td><td>${entry.lines.length}</td><td class="num">${fmt(debits, entry.currency)}</td></tr>`;
+      const action = canDelete
+        ? `<button class="link je-delete" data-id="${entry.id}" data-no="${entry.entryNo}">Delete</button>`
+        : '';
+      return `<tr><td>${entry.entryNo}</td><td>${esc(entry.date)}</td><td>${esc(entry.memo || entry.reference || '')}</td><td>${entry.lines.length}</td><td class="num">${fmt(debits, entry.currency)}</td><td>${action}</td></tr>`;
     })
     .join('');
+  document.querySelectorAll('.je-delete').forEach((button) => {
+    button.onclick = async () => {
+      if (!confirm(`Delete entry #${button.dataset.no}? The deletion is written to the audit log.`)) return;
+      try {
+        await api(`/api/journal/${button.dataset.id}`, { method: 'DELETE' });
+        await Promise.all([loadJournal(), loadSummary(), loadTrialBalance()]);
+      } catch (error) {
+        alert(error.message);
+      }
+    };
+  });
 }
 
 async function loadTrialBalance() {
