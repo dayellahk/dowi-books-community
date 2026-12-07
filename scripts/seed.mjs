@@ -45,7 +45,8 @@ try {
   ];
   for (const entry of entries) await postJournalEntry(pool, { orgId, userId, entry });
 
-  console.log(`[seed] created ${DEMO_EMAIL} / ${DEMO_PASS} with ${entries.length} journal entries`);
+  console.log(`[seed] created demo user ${DEMO_EMAIL} with ${entries.length} journal entries`);
+  console.log('[seed] password is the documented demo default; set SEED_PASSWORD before running to choose your own');
 } catch (error) {
   console.error('[seed] failed:', error.message);
   process.exitCode = 1;
