@@ -1,6 +1,6 @@
 # dowi-books-community — plan
 
-Status: M0 complete, M1 in progress. Last updated 2026-12-07.
+Status: M0 complete, M1 complete (pull request open). Last updated 2026-12-07.
 
 ## 1. What this is
 
@@ -69,7 +69,7 @@ Acceptance: repository builds, `npm test` passes, CI green on a public repo,
 Delivered: project layout, migrations, ledger core, auth, JSON API, web UI,
 CI with PostgreSQL 17, Dockerfile, compose stack, seed script, README.
 
-### M1 — ledger core (in progress)
+### M1 — ledger core (done 2026-12-07)
 
 Scope: chart of accounts CRUD, journal posting with balance enforcement, trial
 balance, opening balances, entry deletion restricted to owners with an audit trail.
@@ -82,9 +82,15 @@ Acceptance criteria:
 - [x] Accounts with no activity still appear in the trial balance.
 - [x] Entries are isolated per organisation.
 - [x] Idempotent posting via `clientRef` for imports.
-- [ ] Account deactivation refuses new postings but keeps history.
-- [ ] Entry deletion allowed to owner only, written to `audit_log`.
-- [ ] CSV export of the trial balance.
+- [x] Account deactivation refuses new postings but keeps history.
+- [x] Entry deletion allowed to owner only, written to `audit_log`.
+- [x] CSV export of the trial balance.
+
+Delivered: owner-only audited deletion (the audit row keeps the removed header and
+totals), account deactivation that hides an account from the posting picker while
+its history stays in every report, and a CSV trial balance download. The deferred
+trigger was corrected so a whole-entry delete commits, while a partial line delete
+is still refused.
 
 ### M2 — invoicing and bills
 

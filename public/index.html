@@ -58,11 +58,12 @@
 
     <section>
       <h2>Journal</h2>
-      <table><thead><tr><th>#</th><th>Date</th><th>Memo</th><th>Lines</th><th class="num">Debits</th></tr></thead><tbody id="journal-body"></tbody></table>
+      <table><thead><tr><th>#</th><th>Date</th><th>Memo</th><th>Lines</th><th class="num">Debits</th><th></th></tr></thead><tbody id="journal-body"></tbody></table>
     </section>
 
     <section>
       <h2>Trial balance</h2>
+      <p><a class="link" href="/api/reports/trial-balance.csv" download>Download CSV</a></p>
       <table><thead><tr><th>Code</th><th>Account</th><th>Type</th><th class="num">Debit</th><th class="num">Credit</th></tr></thead><tbody id="tb-body"></tbody></table>
       <p class="muted" id="tb-note"></p>
     </section>

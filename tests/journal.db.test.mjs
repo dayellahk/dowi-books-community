@@ -4,7 +4,8 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { hasDatabase, createTestDatabase, createOrg } from './helpers/db.mjs';
-import { postJournalEntry, listJournalEntries, trialBalanceReport } from '../lib/journal.mjs';
+import { postJournalEntry, getJournalEntry, listJournalEntries, trialBalanceReport, deleteJournalEntry } from '../lib/journal.mjs';
+import { listAccounts, updateAccount } from '../lib/accounts.mjs';
 import { LedgerError, trialBalance } from '../lib/ledger.mjs';
 
 const skip = hasDatabase ? false : 'DATABASE_URL is not set';
@@ -174,4 +175,160 @@ test('rejects a currency other than the organisation base currency', { skip }, a
     }),
     (error) => error.code === 'UNSUPPORTED_CURRENCY',
   );
+});
+
+test('deactivating an account refuses new postings but keeps its history', { skip }, async () => {
+  const rent = org.byCode.get('6100');
+  const before = await trialBalanceReport(db.pool, org.orgId);
+  const beforeDebit = before.rows.find((row) => row.code === '6100')?.debitMinor ?? 0;
+
+  const posted = await postJournalEntry(db.pool, {
+    orgId: org.orgId,
+    entry: {
+      date: '2026-04-01',
+      memo: 'Extra rent before closing the account',
+      lines: [
+        { accountId: rent.id, side: 'debit', amount: '25.00' },
+        { accountId: org.byCode.get('1010').id, side: 'credit', amount: '25.00' },
+      ],
+    },
+  });
+
+  const deactivated = await updateAccount(db.pool, org.orgId, rent.id, { isActive: false });
+  assert.equal(deactivated.isActive, false);
+
+  // New postings are refused...
+  await assert.rejects(
+    postJournalEntry(db.pool, {
+      orgId: org.orgId,
+      entry: {
+        date: '2026-04-02',
+        memo: 'Must not land on a closed account',
+        lines: [
+          { accountId: rent.id, side: 'debit', amount: '10.00' },
+          { accountId: org.byCode.get('1010').id, side: 'credit', amount: '10.00' },
+        ],
+      },
+    }),
+    (error) => error.code === 'INACTIVE_ACCOUNT',
+  );
+
+  // ...while the history is untouched and still reported.
+  const stillThere = await getJournalEntry(db.pool, org.orgId, posted.entry.id);
+  assert.equal(stillThere.lines[0].amountMinor, 2500);
+  const after = await trialBalanceReport(db.pool, org.orgId);
+  const row = after.rows.find((candidate) => candidate.code === '6100');
+  assert.ok(row, 'an inactive account still appears in the trial balance');
+  assert.equal(row.debitMinor, beforeDebit + 2500);
+  const active = await listAccounts(db.pool, org.orgId);
+  assert.equal(active.some((account) => account.code === '6100'), false, 'the picker hides closed accounts');
+  const all = await listAccounts(db.pool, org.orgId, { includeInactive: true });
+  assert.equal(all.some((account) => account.code === '6100'), true);
+
+  await updateAccount(db.pool, org.orgId, rent.id, { isActive: true });
+});
+
+test('deleting an entry removes it and leaves an audit row with the removed totals', { skip }, async () => {
+  const posted = await postJournalEntry(db.pool, {
+    orgId: org.orgId,
+    userId: org.userId,
+    entry: {
+      date: '2026-04-03',
+      memo: 'Posted by mistake',
+      reference: 'MISTAKE-1',
+      lines: [
+        { accountId: org.byCode.get('1010').id, side: 'debit', amount: '10.00' },
+        { accountId: org.byCode.get('4100').id, side: 'credit', amount: '10.00' },
+      ],
+    },
+  });
+
+  const result = await deleteJournalEntry(db.pool, { orgId: org.orgId, entryId: posted.entry.id, actorId: org.userId });
+  assert.equal(result.entryNo, posted.entry.entryNo);
+  assert.ok(result.auditId);
+
+  await assert.rejects(
+    getJournalEntry(db.pool, org.orgId, posted.entry.id),
+    (error) => error.code === 'ENTRY_NOT_FOUND',
+  );
+  const { rows: lines } = await db.pool.query('SELECT 1 FROM journal_lines WHERE entry_id = $1', [posted.entry.id]);
+  assert.equal(lines.length, 0, 'child lines are removed with the entry');
+
+  const { rows: audits } = await db.pool.query(
+    `SELECT actor_id, entity, entity_id, detail
+       FROM audit_log
+      WHERE org_id = $1 AND action = 'journal_entry.deleted' AND entity_id = $2`,
+    [org.orgId, posted.entry.id],
+  );
+  assert.equal(audits.length, 1);
+  assert.equal(audits[0].actor_id, org.userId);
+  assert.equal(audits[0].entity, 'journal_entry');
+  assert.equal(audits[0].detail.entryNo, posted.entry.entryNo);
+  assert.equal(audits[0].detail.memo, 'Posted by mistake');
+  assert.equal(audits[0].detail.debitMinor, 1000);
+  assert.equal(audits[0].detail.creditMinor, 1000);
+});
+
+test('deleting another organisation\'s entry is refused and leaves it intact', { skip }, async () => {
+  const posted = await postJournalEntry(db.pool, {
+    orgId: otherOrg.orgId,
+    entry: {
+      date: '2026-04-04',
+      memo: 'Other tenant books',
+      lines: [
+        { accountId: otherOrg.byCode.get('1010').id, side: 'debit', amount: '5.00' },
+        { accountId: otherOrg.byCode.get('4000').id, side: 'credit', amount: '5.00' },
+      ],
+    },
+  });
+  await assert.rejects(
+    deleteJournalEntry(db.pool, { orgId: org.orgId, entryId: posted.entry.id, actorId: org.userId }),
+    (error) => error.code === 'ENTRY_NOT_FOUND',
+  );
+  const still = await getJournalEntry(db.pool, otherOrg.orgId, posted.entry.id);
+  assert.equal(still.id, posted.entry.id);
+  const { rows } = await db.pool.query(
+    "SELECT count(*)::int AS n FROM audit_log WHERE org_id = $1 AND entity_id = $2 AND action = 'journal_entry.deleted'",
+    [org.orgId, posted.entry.id],
+  );
+  assert.equal(rows[0].n, 0, 'a refused delete writes no audit row');
+});
+
+test('the database still refuses to leave a live entry unbalanced', { skip }, async () => {
+  const posted = await postJournalEntry(db.pool, {
+    orgId: org.orgId,
+    entry: {
+      date: '2026-04-05',
+      memo: 'Trigger still guards line edits',
+      lines: [
+        { accountId: org.byCode.get('1010').id, side: 'debit', amount: '7.00' },
+        { accountId: org.byCode.get('4100').id, side: 'credit', amount: '7.00' },
+      ],
+    },
+  });
+  const client = await db.pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(
+      "DELETE FROM journal_lines WHERE entry_id = $1 AND side = 'credit'",
+      [posted.entry.id],
+    );
+    await client.query('COMMIT');
+    assert.fail('removing one side of a live entry must be rejected at COMMIT');
+  } catch (error) {
+    assert.match(String(error.message), /unbalanced|no postings/);
+    await client.query('ROLLBACK').catch(() => {});
+  } finally {
+    client.release();
+  }
+});
+
+test('the report rejects an impossible as-of date and reports its currency', { skip }, async () => {
+  await assert.rejects(
+    trialBalanceReport(db.pool, org.orgId, { asOf: '2026-02-30' }),
+    (error) => error.code === 'INVALID_DATE',
+  );
+  const report = await trialBalanceReport(db.pool, org.orgId, { asOf: '2026-04-30' });
+  assert.equal(report.asOf, '2026-04-30');
+  assert.equal(report.currency, 'HKD');
 });

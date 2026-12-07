@@ -11,7 +11,7 @@ input,select,button { font:inherit; }
 input,select { width:100%; padding:8px 10px; background:#0c0e13; color:var(--text); border:1px solid var(--line); border-radius:6px; }
 button { padding:8px 14px; border-radius:6px; border:1px solid var(--line); background:#222734; color:var(--text); cursor:pointer; }
 button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
-button.link { background:none; border:none; color:var(--accent); padding:0; }
+button.link, a.link { background:none; border:none; color:var(--accent); padding:0; text-decoration:none; }
 table { width:100%; border-collapse:collapse; font-size:14px; }
 th,td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--line); }
 th { color:var(--muted); font-weight:500; font-size:12px; text-transform:uppercase; letter-spacing:.06em; }

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.0 — 2026-12-07
+
+- M1 ledger core: account deactivation refuses new postings while history stays in
+  the trial balance; entries can be deleted by an owner only, with an `audit_log`
+  row that records the removed header and totals; trial balance downloads as CSV.
+- Fixed the deferred balance trigger so deleting a whole entry is possible. It
+  still rejects removing or editing one line of a live entry.
+- Trial balance validates `asOf` and reports the organisation currency.
+- `ENTRY_NOT_FOUND` and `ACCOUNT_NOT_FOUND` now answer `404` instead of `400`.
+- 46 tests: ledger rules, journal database behaviour, the CSV writer, the auth
+  helpers and an end-to-end HTTP suite that runs a real server against a
+  throwaway schema.
+
 ## 0.1.0 — 2026-12-07
 
 - Initial public scaffold: Node 22 + PostgreSQL, `pg` as the only runtime dependency.
