@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dowi Books</title>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header>
+  <h1>Dowi Books</h1>
+  <div id="who" class="muted"></div>
+</header>
+<main>
+  <section id="auth">
+    <h2>Sign in</h2>
+    <div class="row">
+      <div><label for="auth-email">Email</label><input id="auth-email" type="email" autocomplete="username"></div>
+      <div><label for="auth-pass">Password</label><input id="auth-pass" type="password" autocomplete="current-password"></div>
+    </div>
+    <div class="row" id="register-only">
+      <div><label for="auth-org">Organisation</label><input id="auth-org" placeholder="Acme Ltd"></div>
+      <div><label for="auth-currency">Base currency</label><input id="auth-currency" value="HKD" maxlength="3"></div>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <div><button class="primary" id="btn-login">Sign in</button></div>
+      <div><button id="btn-register">Create organisation</button></div>
+    </div>
+    <p class="err" id="auth-err"></p>
+  </section>
+
+  <div id="app" class="hidden">
+    <section>
+      <h2>Summary</h2>
+      <div class="grid" id="summary"></div>
+      <p class="muted" id="balance-note"></p>
+    </section>
+
+    <section>
+      <h2>New journal entry</h2>
+      <div class="row">
+        <div><label for="je-date">Date</label><input id="je-date" type="date"></div>
+        <div><label for="je-memo">Memo</label><input id="je-memo" placeholder="Sales invoice 001"></div>
+        <div><label for="je-ref">Reference</label><input id="je-ref" placeholder="INV-001"></div>
+      </div>
+      <div style="margin-top:12px">
+        <div class="line-row muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.07em">
+          <span>Account</span><span>Side</span><span>Amount</span><span>Description</span><span></span>
+        </div>
+        <div id="je-lines"></div>
+        <div class="row">
+          <div><button id="btn-add-line">Add line</button></div>
+          <div><button class="primary" id="btn-post">Post entry</button></div>
+        </div>
+        <p class="err" id="je-err"></p>
+      </div>
+    </section>
+
+    <section>
+      <h2>Journal</h2>
+      <table><thead><tr><th>#</th><th>Date</th><th>Memo</th><th>Lines</th><th class="num">Debits</th></tr></thead><tbody id="journal-body"></tbody></table>
+    </section>
+
+    <section>
+      <h2>Trial balance</h2>
+      <table><thead><tr><th>Code</th><th>Account</th><th>Type</th><th class="num">Debit</th><th class="num">Credit</th></tr></thead><tbody id="tb-body"></tbody></table>
+      <p class="muted" id="tb-note"></p>
+    </section>
+
+    <section>
+      <h2>Chart of accounts</h2>
+      <div class="row">
+        <div><label for="ac-code">Code</label><input id="ac-code" placeholder="6800"></div>
+        <div><label for="ac-name">Name</label><input id="ac-name" placeholder="Postage"></div>
+        <div><label for="ac-type">Type</label>
+          <select id="ac-type"><option>asset</option><option>liability</option><option>equity</option><option>income</option><option>expense</option></select>
+        </div>
+        <div><button id="btn-add-account">Add account</button></div>
+      </div>
+      <table style="margin-top:12px"><thead><tr><th>Code</th><th>Name</th><th>Type</th></tr></thead><tbody id="accounts-body"></tbody></table>
+      <p class="err" id="ac-err"></p>
+    </section>
+
+    <section><button class="link" id="btn-logout">Sign out</button></section>
+  </div>
+</main>
+<script type="module" src="/app.js"></script>
+</body>
+</html>
