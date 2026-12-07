@@ -80,7 +80,7 @@ function rateLimit(req, bucket, limit) {
 }
 
 function sessionToken(req) {
-  return parseCookies(req.headers.cookie || '')[SESSION_COOKIE] || null;
+  return parseCookies(req.headers.cookie || '').get(SESSION_COOKIE) || null;
 }
 
 function cookie(res, value) {
